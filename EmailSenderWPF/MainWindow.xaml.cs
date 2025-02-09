@@ -11,13 +11,14 @@ using System.Net.Mail;
 using System.Diagnostics;
 using System.Net;
 using System.Windows.Threading;
+using System.Runtime;
 
 namespace EmailSenderWPF
 {
     public partial class MainWindow : Window
     {
         //private FileSystemWatcher watcher;
-        List<FileSystemWatcher> watchers = new List<FileSystemWatcher>();
+        //List<FileSystemWatcher> watchers = new List<FileSystemWatcher>();
         private bool isMonitoring = false;
         private readonly string settingsFilePath = "settings.json"; // Путь к файлу настроек
         private Settings settings;
@@ -27,6 +28,7 @@ namespace EmailSenderWPF
         {
             InitializeComponent();
 
+            timer = new DispatcherTimer();
             timer.Interval = TimeSpan.FromSeconds(5);
             timer.Tick += Watcher_Created;
 
@@ -128,25 +130,21 @@ namespace EmailSenderWPF
         {
             if (!isMonitoring)
             {
-                string folderPath = txtFolderPath.Text.Trim();
-                if (string.IsNullOrEmpty(folderPath) || !Directory.Exists(folderPath))
-                {
-                    MessageBox.Show("Укажите существующую папку для мониторинга.", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
-                }
 
-                watchers = GetFoldersContainingAtSymbol(folderPath);
+
+                //watchers = GetFoldersContainingAtSymbol(folderPath);
                 //watcher = new FileSystemWatcher
                 //{
                 //    Path = folderPath,
                 //    NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName,
                 //    Filter = "*.*"
                 //};
-                foreach(var watcher in watchers)
-                {
-                    watcher.Created += Watcher_Created;
-                    watcher.EnableRaisingEvents = true;
-                }
+                //foreach(var watcher in watchers)
+                //{
+                //watcher.Created += Watcher_Created;
+                //watcher.EnableRaisingEvents = true;
+                //}
+                timer.Start();
 
                 isMonitoring = true;
                 Log("Мониторинг папок запущен.");
@@ -157,9 +155,9 @@ namespace EmailSenderWPF
             }
         }
 
-        private List<FileSystemWatcher> GetFoldersContainingAtSymbol(string directoryPath)
+        private List<string> GetFoldersContainingAtSymbol(string directoryPath)
         {
-            List<FileSystemWatcher> result = new List<FileSystemWatcher>();
+            List<string> result = new List<string>();
 
             if (Directory.Exists(directoryPath))
             {
@@ -168,16 +166,11 @@ namespace EmailSenderWPF
 
                 foreach (string dir in subDirectories)
                 {
+                    string[] files = Directory.GetFiles(dir);
                     // Проверяем, содержит ли имя папки символ "@"
-                    if (Path.GetFileName(dir).Contains("@"))
+                    if (Path.GetFileName(dir).Contains("@") && files.Length >0)
                     {
-                        var watcher = new FileSystemWatcher
-                        {
-                            Path = dir,
-                            NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName,
-                            Filter = "*.*"
-                        };
-                        result.Add(watcher);
+                        result.Add(dir);
                     }
                 }
             }
@@ -190,49 +183,62 @@ namespace EmailSenderWPF
         }
 
         //private async void Watcher_Created(object sender, FileSystemEventArgs e)
-        private async void Watcher_Created(object sender, FileSystemEventArgs e)
+        private async void Watcher_Created(object? sender, EventArgs e)
         {
+            string folderPath = txtFolderPath.Text.Trim();
+            if (string.IsNullOrEmpty(folderPath) || !Directory.Exists(folderPath))
+            {
+                MessageBox.Show("Укажите существующую папку для мониторинга.", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
+            List<string> folders = GetFoldersContainingAtSymbol(folderPath);
+
             try
             {
-                // Получаем значения из UI элементов в главном потоке
-                var smtpServer = await Application.Current.Dispatcher.InvokeAsync(() => txtSmtpServer.Text.Trim());
-                var smtpPort = await Application.Current.Dispatcher.InvokeAsync(() => int.Parse(txtSmtpPort.Text.Trim()));
-                var smtpLogin = await Application.Current.Dispatcher.InvokeAsync(() => txtSmtpLogin.Text.Trim());
-                var smtpPassword = await Application.Current.Dispatcher.InvokeAsync(() => txtSmtpPassword.Password.Trim());
-                var letter = await Application.Current.Dispatcher.InvokeAsync(() => txtLetter.Text);
+                foreach (string folder in folders)
+                {
+                    string[] filesName = Directory.GetFiles(folder);
+                    // Получаем значения из UI элементов в главном потоке
+                    var smtpServer = txtSmtpServer.Text.Trim();
+                    var smtpPort = int.Parse(txtSmtpPort.Text.Trim());
+                    var smtpLogin = txtSmtpLogin.Text.Trim();
+                    var smtpPassword = txtSmtpPassword.Password.Trim();
+                    var letter = txtLetter.Text;
 
-                string recipientEmail = Path.GetFileName(Path.GetDirectoryName(e.FullPath));
-                string subject = $"Файл: {Path.GetFileName(e.FullPath)}";
-                string body = letter;
+                    string recipientEmail = Path.GetFileName(folder);
+                    string subject = $"Файл: " + filesName != null ? Path.GetFileName(filesName[0]) : " ";
+                    string body = letter;
 
-                await LogAsync($"Новый файл обнаружен: {e.FullPath}. Ожидание завершения копирования...");
+                    Log($"Новый файл обнаружен: {folder}. Ожидание завершения копирования...");
 
-                // Ждем, пока файл освободится
-                //if (!await WaitForFileAccess(e.FullPath, timeout: 30000))
-                //{
-                //    Log($"Не удалось получить доступ к файлу после таймаута: {e.FullPath}");
-                //    return;
-                //}
+                    // Ждем, пока файл освободится
+                    //if (!await WaitForFileAccess(e.FullPath, timeout: 30000))
+                    //{
+                    //    Log($"Не удалось получить доступ к файлу после таймаута: {e.FullPath}");
+                    //    return;
+                    //}
 
-                string folderPath = Path.GetDirectoryName(e.FullPath);
-                //if (!await AreFilesReadyAsync(folderPath))
-                //{
-                //    Log("Файлы еще не готовы к чтению. Отправка отложена.");
-                //    return;
-                //}
+                    //string folderPathForSend = folder;
+                    //if (!await AreFilesReadyAsync(folderPath))
+                    //{
+                    //    Log("Файлы еще не готовы к чтению. Отправка отложена.");
+                    //    return;
+                    //}
 
-                Log($"Копирование завершено. Отправка письма...");
+                    Log($"Копирование завершено. Отправка письма...");
 
-                await SendEmailAsync(
-                    smtpServer,
-                    smtpPort,
-                    smtpLogin,
-                    smtpPassword,
-                    recipientEmail,
-                    subject,
-                    body,
-                    folderPath
-                );
+                    await SendEmailAsync(
+                        smtpServer,
+                        smtpPort,
+                        smtpLogin,
+                        smtpPassword,
+                        recipientEmail,
+                        subject,
+                        body,
+                        folder
+                    );
+                }
             }
             catch (Exception ex)
             {
@@ -298,6 +304,7 @@ namespace EmailSenderWPF
         {
             var attachmentsPaths = new List<string>();
             var attachments = new List<Attachment>();
+   
 
             try
             {
@@ -323,7 +330,7 @@ namespace EmailSenderWPF
                 // Теперь отправляем письмо в отдельном блоке
                 using (var mail = new MailMessage())
                 {
-                    var setEmail = await Application.Current.Dispatcher.InvokeAsync(() => SenderEmail.Text.Trim());
+                    var setEmail = SenderEmail.Text.Trim();
                     mail.From = new MailAddress(setEmail);
                     mail.To.Add(recipientEmail);
                     mail.Subject = subject;
@@ -342,7 +349,7 @@ namespace EmailSenderWPF
 
                         try
                         {
-                            await smtpClient.SendMailAsync(mail);
+                            smtpClient.Send(mail);
                             Log($"Письмо успешно отправлено на {recipientEmail} с {mail.Attachments.Count} вложениями.");
                         }
                         catch (Exception ex)
@@ -361,9 +368,9 @@ namespace EmailSenderWPF
                 attachments.Clear();
 
                 // Принудительно вызываем сборку мусора
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-
+                //GC.Collect();
+                //GC.WaitForPendingFinalizers();
+                
                 // Теперь пытаемся удалить файлы
                 foreach (string filePath in attachmentsPaths)
                 {
@@ -429,16 +436,11 @@ namespace EmailSenderWPF
 
         private void btnStopMonitoring_Click(object sender, RoutedEventArgs e)
         {
-            foreach(var watcher in watchers)
+            if (isMonitoring)
             {
-                if (isMonitoring && watchers.Count != 0)
-                {
-                    watcher.EnableRaisingEvents = false;
-                    watcher.Dispose();
-                    //watcher = null;
-                    isMonitoring = false;
-                    Log("Мониторинг папки остановлен.");
-                }
+                timer.Stop();
+                isMonitoring = false;
+                Log("Мониторинг папки остановлен.");
             }
         }
 
