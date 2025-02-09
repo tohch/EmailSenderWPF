@@ -16,6 +16,7 @@ public class Settings
     public string ImapPassword { get; set; } = string.Empty;
     public string SenderEmail { get; set; } = string.Empty;
     public string TxtLetter { get; set; } = string.Empty;
+    public int ParamTimeSpan { get; set; } = 10;
 
     // Метод для сохранения настроек в файл
     public void Save(string filePath)

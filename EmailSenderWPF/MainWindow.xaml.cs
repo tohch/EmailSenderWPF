@@ -21,7 +21,7 @@ namespace EmailSenderWPF
         //List<FileSystemWatcher> watchers = new List<FileSystemWatcher>();
         private bool isMonitoring = false;
         private readonly string settingsFilePath = "settings.json"; // Путь к файлу настроек
-        private Settings settings;
+        private Settings? settings;
         private DispatcherTimer timer;
 
         public MainWindow()
@@ -29,13 +29,18 @@ namespace EmailSenderWPF
             InitializeComponent();
 
             timer = new DispatcherTimer();
-            timer.Interval = TimeSpan.FromSeconds(5);
-            timer.Tick += Watcher_Created;
+            
 
             // Загрузка настроек при старте
             LoadSettings();
 
-            
+            if (settings != null)
+                timer.Interval = TimeSpan.FromSeconds(settings.ParamTimeSpan);
+            else
+                timer.Interval = TimeSpan.FromSeconds(10);
+
+            timer.Tick += Watcher_Created;
+
         }
 
         private void LoadSettings()
@@ -56,6 +61,7 @@ namespace EmailSenderWPF
             txtImapPassword.Password = settings.ImapPassword;
             SenderEmail.Text = settings.SenderEmail;
             txtLetter.Text = settings.TxtLetter;
+            ParamTimeSpan.Text = settings.ParamTimeSpan.ToString();
 
             // Автоматический запуск мониторинга при старте (если выбрано)
             if (settings.StartMonitoringOnStartup)
@@ -86,8 +92,16 @@ namespace EmailSenderWPF
             settings.ImapPassword = txtImapPassword.Password.Trim();
             settings.SenderEmail = SenderEmail.Text.Trim();
             settings.TxtLetter = txtLetter.Text.Trim();
+            if (int.TryParse(ParamTimeSpan.Text, out int paramTimeSpan))
+            {
+                settings.ParamTimeSpan = paramTimeSpan;
+            }
 
             settings.Save(settingsFilePath);
+
+            if (timer != null)
+                timer.Interval = TimeSpan.FromSeconds(settings.ParamTimeSpan);
+
             Log("Настройки успешно сохранены.");
         }
 
@@ -210,23 +224,7 @@ namespace EmailSenderWPF
                     string subject = $"Файл: " + filesName != null ? Path.GetFileName(filesName[0]) : " ";
                     string body = letter;
 
-                    Log($"Новый файл обнаружен: {folder}. Ожидание завершения копирования...");
-
-                    // Ждем, пока файл освободится
-                    //if (!await WaitForFileAccess(e.FullPath, timeout: 30000))
-                    //{
-                    //    Log($"Не удалось получить доступ к файлу после таймаута: {e.FullPath}");
-                    //    return;
-                    //}
-
-                    //string folderPathForSend = folder;
-                    //if (!await AreFilesReadyAsync(folderPath))
-                    //{
-                    //    Log("Файлы еще не готовы к чтению. Отправка отложена.");
-                    //    return;
-                    //}
-
-                    Log($"Копирование завершено. Отправка письма...");
+                    Log($"Новый файл обнаружен: {folder}");
 
                     SendEmailAsync(
                         smtpServer,
@@ -315,6 +313,12 @@ namespace EmailSenderWPF
                     {
                         try
                         {
+                            if (filePath.Contains("~$"))
+                                continue;
+
+                            if (!CheckFileForSent(filePath))
+                                return;
+
                             var attachment = new Attachment(filePath);
                             attachments.Add(attachment);
                             attachmentsPaths.Add(filePath);
@@ -413,6 +417,44 @@ namespace EmailSenderWPF
                 }
                 throw;
             }
+        }
+
+        private bool CheckFileForSent(string filePath)
+        {
+            bool isAvailableFile = false;
+
+            if (File.Exists(filePath))
+            {
+                try
+                {
+                    // Попытка открыть файл в режиме только для чтения
+                    using (FileStream stream = new FileStream(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    {
+                        Console.WriteLine("Файл не занят и может быть удален.");
+                        isAvailableFile = true;
+                        stream.Close();
+                    }
+                    Log("Файл доступен: " + Path.GetFileName(filePath));
+                }
+                catch (IOException ex)
+                {
+                    Log($"Файл занят другим процессом: {ex.Message}");
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    Log($"Недостаточно прав для доступа к файлу: {ex.Message}");
+                }
+                catch (Exception ex)
+                {
+                    Log($"Произошла ошибка: {ex.Message}");
+                }
+            }
+            else
+            {
+                Log("Файл не существует.");
+            }
+
+            return isAvailableFile;
         }
 
         private bool AreFilesReady(string folderPath)
@@ -562,6 +604,7 @@ namespace EmailSenderWPF
         public string ImapPassword { get; set; } = string.Empty;
         public string SenderEmail { get; set; } = string.Empty;
         public string TxtLetter { get; set; } = string.Empty;
+        public int ParamTimeSpan { get; set; } = 10;
 
         // Метод для сохранения настроек в файл
         public void Save(string filePath)
