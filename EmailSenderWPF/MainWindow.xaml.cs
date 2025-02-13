@@ -23,24 +23,40 @@ namespace EmailSenderWPF
         private readonly string settingsFilePath = "settings.json"; // Путь к файлу настроек
         private Settings? settings;
         private DispatcherTimer timer;
+        private DispatcherTimer timerGet;
+        private DateTime timeFromGet = DateTime.UtcNow;
+        private bool isTimerGetRunning = false;
 
         public MainWindow()
         {
             InitializeComponent();
 
             timer = new DispatcherTimer();
+            timerGet = new DispatcherTimer();
             
 
             // Загрузка настроек при старте
             LoadSettings();
 
             if (settings != null)
+            {
                 timer.Interval = TimeSpan.FromSeconds(settings.ParamTimeSpan);
+                timerGet.Interval = TimeSpan.FromSeconds(settings.ParamTimeGet);
+            }
             else
+            {
                 timer.Interval = TimeSpan.FromSeconds(10);
+                timerGet.Interval = TimeSpan.FromSeconds(600);
+            }
 
             timer.Tick += Watcher_Created;
+            timerGet.Tick += DoGetMailsPerTick;
 
+        }
+
+        private void DoGetMailsPerTick(object? sender, EventArgs e)
+        {
+            GetMails();
         }
 
         private void LoadSettings()
@@ -62,12 +78,48 @@ namespace EmailSenderWPF
             SenderEmail.Text = settings.SenderEmail;
             txtLetter.Text = settings.TxtLetter;
             ParamTimeSpan.Text = settings.ParamTimeSpan.ToString();
+            ParamTimeGet.Text = settings.ParamTimeGet.ToString();
+            StartGetMailsOnStartup.IsChecked = settings.StartGetMailsOnStartup;
 
             // Автоматический запуск мониторинга при старте (если выбрано)
             if (settings.StartMonitoringOnStartup)
             {
                 btnStartMonitoring_Click(null, null);
             }
+
+            if (settings.StartGetMailsOnStartup)
+            {
+                StartGetMailTimer();
+            }
+        }
+
+        private void StartGetMailTimer()
+        {
+            if (!isTimerGetRunning)
+            {
+                timerGet.Start();
+                Log($"Мониторинг входящей почты запущен");
+                isTimerGetRunning = true;
+            }
+            else
+            {
+                Log($"Мониторинг входящей почты уже запущен");
+            }
+        }
+
+        private void StopGetMailTimer()
+        {
+            if (isTimerGetRunning)
+            {
+                timerGet.Stop();
+                Log($"Мониторинг входящей почты остановлен");
+                isTimerGetRunning = false;
+            }
+            else
+            {
+                Log($"Мониторинг входящей почты еще не запускался");
+            }
+
         }
 
         private void SaveSettings()
@@ -82,11 +134,16 @@ namespace EmailSenderWPF
             settings.SmtpLogin = txtSmtpLogin.Text.Trim();
             settings.SmtpPassword = txtSmtpPassword.Password.Trim();
             settings.StartMonitoringOnStartup = chkStartMonitoringOnStartup.IsChecked ?? false;
+            settings.StartGetMailsOnStartup = StartGetMailsOnStartup.IsChecked ?? false;
             settings.SaveFolderPath = txtSaveFolderPath.Text.Trim(); // Сохраняем путь для папки сохранения писем
             settings.ImapServer = txtImapServer.Text.Trim();
             if (int.TryParse(txtImapPort.Text, out int imapPort))
             {
                 settings.ImapPort = imapPort;
+            }
+            if (int.TryParse(ParamTimeGet.Text, out int TimeGet))
+            {
+                settings.ParamTimeGet = TimeGet;
             }
             settings.ImapLogin = txtImapLogin.Text.Trim();
             settings.ImapPassword = txtImapPassword.Password.Trim();
@@ -96,6 +153,8 @@ namespace EmailSenderWPF
             {
                 settings.ParamTimeSpan = paramTimeSpan;
             }
+
+
 
             settings.Save(settingsFilePath);
 
@@ -167,6 +226,8 @@ namespace EmailSenderWPF
             {
                 MessageBox.Show("Мониторинг уже запущен.", "Информация", MessageBoxButton.OK, MessageBoxImage.Information);
             }
+
+            StartGetMailTimer();
         }
 
         private List<string> GetFoldersContainingAtSymbol(string directoryPath)
@@ -298,7 +359,8 @@ namespace EmailSenderWPF
         }
 
         private void SendEmailAsync(string smtpServer, int smtpPort, string senderEmail,
-    string senderPassword, string recipientEmail, string subject, string body, string folderPath)
+                                    string senderPassword, string recipientEmail, 
+                                    string subject, string body, string folderPath)
         {
             var attachmentsPaths = new List<string>();
             var attachments = new List<Attachment>();
@@ -484,20 +546,22 @@ namespace EmailSenderWPF
                 isMonitoring = false;
                 Log("Мониторинг папки остановлен.");
             }
+
+            StopGetMailTimer();
         }
 
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
             SaveSettings(); // Сохраняем настройки при закрытии программы
         }
-
-        private async Task FetchEmailsAsync(string imapServer, int imapPort, string login, string password)
+        
+        private async Task FetchEmailsAsync(string imapServer, int imapPort, string login, string password, DateTime timeFrom)
         {
             try
             {
                 using (var client = new ImapClient())
                 {
-                    await client.ConnectAsync(imapServer, imapPort, true); // true для SSL
+                    await client.ConnectAsync(imapServer, imapPort, true);
                     await client.AuthenticateAsync(login, password);
 
                     var inbox = client.Inbox;
@@ -505,49 +569,78 @@ namespace EmailSenderWPF
 
                     Log($"Подключено к IMAP-серверу. Всего писем: {inbox.Count}");
 
-                    for (int i = 0; i < inbox.Count; i++)
-                    {
-                        var message = await inbox.GetMessageAsync(i);
+                    // Фильтр: письма, полученные за последние N минут
+                    //var now = DateTime.UtcNow;
+                    //var timeFrom = now.AddMinutes(-timeOffsetMinutes - 5);  // 10 мин назад
+                    //var timeTo = now.AddMinutes(-timeOffsetMinutes);        // 5 мин назад
 
-                        string sender = message.From.ToString();
+                    //var query = SearchQuery.DeliveredAfter(timeFrom).And(SearchQuery.DeliveredBefore(timeTo));
+                    var query = SearchQuery.SentSince(timeFrom);
+                    var uids = await inbox.SearchAsync(query);
+
+                    if (uids.Count == 0)
+                    {
+                        Log("Нет новых писем за указанный период.");
+                    }
+
+                    foreach (var uid in uids)
+                    {
+                        var message = await inbox.GetMessageAsync(uid);
+
+                        string sender = message.From.Mailboxes.FirstOrDefault()?.Address ?? "Неизвестный отправитель";
                         string subject = message.Subject;
                         string body = message.TextBody;
+                        string htmlBody = message.HtmlBody;
 
-                        Log($"Получено письмо от {sender}, тема: {subject}");
+                        DateTime receivedDate = message.Date.UtcDateTime;
 
-                        // Создаем папку с именем отправителя внутри указанной папки сохранения
-                        string saveFolderPath = txtSaveFolderPath.Text.Trim();
-                        if (string.IsNullOrEmpty(saveFolderPath) || !Directory.Exists(saveFolderPath))
+                        if (receivedDate >= timeFrom)
                         {
-                            Log("Путь для сохранения писем не указан или недоступен.");
-                            continue;
-                        }
 
-                        string folderPath = Path.Combine(saveFolderPath, sender.Replace(@"\", "_").Replace(@"/", "_").Replace(@"<", "_").Replace(@">", "_").Replace("\"", "_"));
-                        Directory.CreateDirectory(folderPath);
+                            Log($"Получено письмо от {sender}, тема: {subject}, время: {receivedDate}");
 
-                        // Сохраняем тему и текст письма
-                        File.WriteAllText(Path.Combine(folderPath, "Тема.txt"), subject);
-                        File.WriteAllText(Path.Combine(folderPath, "Текст.txt"), body);
-
-                        // Сохраняем вложения
-                        foreach (var attachment in message.Attachments)
-                        {
-                            if (attachment is MimePart mimePart)
+                            // Сохраняем письмо
+                            string saveFolderPath = txtSaveFolderPath.Text.Trim();
+                            if (string.IsNullOrEmpty(saveFolderPath) || !Directory.Exists(saveFolderPath))
                             {
-                                string fileName = mimePart.FileName;
-                                string filePath = Path.Combine(folderPath, fileName);
-                                using (var stream = File.Create(filePath))
+                                Log("Путь для сохранения писем не указан или недоступен.");
+                                continue;
+                            }
+
+                            string folderPath = Path.Combine(saveFolderPath, sender.Replace(@"\", "_").Replace(@"/", "_").Replace(@"<", "_").Replace(@">", "_").Replace("\"", "_"));
+
+                            if (!Directory.Exists(folderPath))
+                                Directory.CreateDirectory(folderPath);
+
+                            File.WriteAllText(Path.Combine(folderPath, $"{DateTime.Now.ToString("yyyy-MM-dd_HHmm")}_Тема.txt"), subject);
+                            
+                            if (body != null && body != "")
+                                File.WriteAllText(Path.Combine(folderPath, $"{DateTime.Now.ToString("yyyy-MM-dd_HHmm")}_Текст.txt"), body);
+
+                            if (htmlBody != null && htmlBody != "")
+                                File.WriteAllText(Path.Combine(folderPath, $"{DateTime.Now.ToString("yyyy-MM-dd_HHmm")}_Текст.html"), htmlBody);
+
+                            // Сохраняем вложения
+                            foreach (var attachment in message.Attachments)
+                            {
+                                if (attachment is MimePart mimePart)
                                 {
-                                    await mimePart.Content.DecodeToAsync(stream);
+                                    string fileName = mimePart.FileName;
+                                    string filePath = Path.Combine(folderPath, fileName);
+                                    using (var stream = File.Create(filePath))
+                                    {
+                                        await mimePart.Content.DecodeToAsync(stream);
+                                    }
+                                    Log($"Сохранено вложение: {fileName}");
                                 }
-                                Log($"Сохранено вложение: {fileName}");
                             }
                         }
                     }
 
                     await client.DisconnectAsync(true);
-                    Log("Письма успешно получены и сохранены.");
+                    Log("Получение писем завершено.");
+
+                    timeFromGet = DateTime.UtcNow.AddMinutes(-1);
                 }
             }
             catch (Exception ex)
@@ -556,7 +649,7 @@ namespace EmailSenderWPF
             }
         }
 
-        private void btnFetchEmails_Click(object sender, RoutedEventArgs e)
+        private void GetMails()
         {
             string imapServer = txtImapServer.Text.Trim();
             int imapPort;
@@ -575,7 +668,29 @@ namespace EmailSenderWPF
                 return;
             }
 
-            FetchEmailsAsync(imapServer, imapPort, login, password);
+            FetchEmailsAsync(imapServer, imapPort, login, password, timeFromGet);
+        }
+        private void btnFetchEmails_Click(object sender, RoutedEventArgs e)
+        {
+            GetMails();
+            //string imapServer = txtImapServer.Text.Trim();
+            //int imapPort;
+            //if (string.IsNullOrEmpty(imapServer) || !int.TryParse(txtImapPort.Text, out imapPort))
+            //{
+            //    MessageBox.Show("Укажите корректный IMAP-сервер и порт.", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
+            //    return;
+            //}
+
+            //string login = txtImapLogin.Text.Trim();
+            //string password = txtImapPassword.Password.Trim();
+
+            //if (string.IsNullOrEmpty(login) || string.IsNullOrEmpty(password))
+            //{
+            //    MessageBox.Show("Укажите логин и пароль для IMAP.", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
+            //    return;
+            //}
+
+            //FetchEmailsAsync(imapServer, imapPort, login, password, timeFromGet);
         }
 
         private void Log(string message)
@@ -597,6 +712,7 @@ namespace EmailSenderWPF
         public string SmtpLogin { get; set; } = string.Empty;
         public string SmtpPassword { get; set; } = string.Empty;
         public bool StartMonitoringOnStartup { get; set; } = false;
+        public bool StartGetMailsOnStartup { get; set; } = false;
         public string SaveFolderPath { get; set; } = string.Empty; // Новый параметр для папки сохранения писем
         public string ImapServer { get; set; } = string.Empty;
         public int ImapPort { get; set; } = 993;
@@ -605,6 +721,7 @@ namespace EmailSenderWPF
         public string SenderEmail { get; set; } = string.Empty;
         public string TxtLetter { get; set; } = string.Empty;
         public int ParamTimeSpan { get; set; } = 10;
+        public int ParamTimeGet { get; set; } = 120;
 
         // Метод для сохранения настроек в файл
         public void Save(string filePath)

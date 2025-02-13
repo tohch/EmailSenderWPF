@@ -10,6 +10,7 @@ public class Settings
     public string SmtpLogin { get; set; } = string.Empty;
     public string SmtpPassword { get; set; } = string.Empty;
     public bool StartMonitoringOnStartup { get; set; } = false;
+    public bool StartGetMailsOnStartup { get; set; } = false;
     public string ImapServer { get; set; } = string.Empty;
     public int ImapPort { get; set; } = 993;
     public string ImapLogin { get; set; } = string.Empty;
