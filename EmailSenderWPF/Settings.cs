@@ -2,6 +2,7 @@
 using System.IO;
 using System.Text.Json;
 
+// Класс для хранения настроек
 public class Settings
 {
     public string FolderPath { get; set; } = string.Empty;
@@ -11,6 +12,7 @@ public class Settings
     public string SmtpPassword { get; set; } = string.Empty;
     public bool StartMonitoringOnStartup { get; set; } = false;
     public bool StartGetMailsOnStartup { get; set; } = false;
+    public string SaveFolderPath { get; set; } = string.Empty; // Новый параметр для папки сохранения писем
     public string ImapServer { get; set; } = string.Empty;
     public int ImapPort { get; set; } = 993;
     public string ImapLogin { get; set; } = string.Empty;
@@ -18,6 +20,7 @@ public class Settings
     public string SenderEmail { get; set; } = string.Empty;
     public string TxtLetter { get; set; } = string.Empty;
     public int ParamTimeSpan { get; set; } = 10;
+    public int ParamTimeGet { get; set; } = 120;
 
     // Метод для сохранения настроек в файл
     public void Save(string filePath)
