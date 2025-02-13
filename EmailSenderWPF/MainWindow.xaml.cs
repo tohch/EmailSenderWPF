@@ -256,7 +256,7 @@ namespace EmailSenderWPF
         }
 
         //private async void Watcher_Created(object sender, FileSystemEventArgs e)
-        private void Watcher_Created(object? sender, EventArgs e)
+        private async void Watcher_Created(object? sender, EventArgs e)
         {
             string folderPath = txtFolderPath.Text.Trim();
             if (string.IsNullOrEmpty(folderPath) || !Directory.Exists(folderPath))
@@ -285,7 +285,7 @@ namespace EmailSenderWPF
 
                     Log($"Новый файл обнаружен: {folder}");
 
-                    SendEmailAsync(
+                    await SendEmailAsync(
                         smtpServer,
                         smtpPort,
                         smtpLogin,
@@ -314,7 +314,7 @@ namespace EmailSenderWPF
             });
         }
 
-        private void SendEmailAsync(string smtpServer, int smtpPort, string senderEmail,
+        private async Task SendEmailAsync(string smtpServer, int smtpPort, string senderEmail,
                                     string senderPassword, string recipientEmail, 
                                     string subject, string body, string folderPath)
         {
@@ -405,7 +405,7 @@ namespace EmailSenderWPF
                         }
                         catch (IOException) when (attempt < 2)
                         {
-                            Task.Delay(500); // Ждем 500мс между попытками
+                            await Task.Delay(500); // Ждем 500мс между попытками
                             continue;
                         }
                         catch (Exception ex)
