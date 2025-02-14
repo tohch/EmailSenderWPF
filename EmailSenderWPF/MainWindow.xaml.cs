@@ -558,13 +558,13 @@ namespace EmailSenderWPF
                             if (!Directory.Exists(folderPath))
                                 Directory.CreateDirectory(folderPath);
 
-                            File.WriteAllText(Path.Combine(folderPath, $"{DateTime.Now.ToString("yyyy-MM-dd_HHmm")}_Тема.txt"), subject);
+                            File.WriteAllText(Path.Combine(folderPath, $"{DateTime.Now.ToString("yyyy-MM-dd_HHmmss_fff")}_Тема.txt"), subject);
                             
                             if (body != null && body != "")
-                                File.WriteAllText(Path.Combine(folderPath, $"{DateTime.Now.ToString("yyyy-MM-dd_HHmm")}_Текст.txt"), body);
+                                File.WriteAllText(Path.Combine(folderPath, $"{DateTime.Now.ToString("yyyy-MM-dd_HHmmss_fff")}_Текст.txt"), body);
 
                             if (htmlBody != null && htmlBody != "")
-                                File.WriteAllText(Path.Combine(folderPath, $"{DateTime.Now.ToString("yyyy-MM-dd_HHmm")}_Текст.html"), htmlBody);
+                                File.WriteAllText(Path.Combine(folderPath, $"{DateTime.Now.ToString("yyyy-MM-dd_HHmmss_fff")}_Текст.html"), htmlBody);
 
                             // Сохраняем вложения
                             foreach (var attachment in message.Attachments)
