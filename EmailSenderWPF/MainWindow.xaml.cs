@@ -5,20 +5,16 @@ using Ookii.Dialogs.Wpf; // Для выбора папок
 using MailKit.Net.Imap;
 using MailKit.Search;
 using MimeKit;
-using System.Text.Json;
 using MailKit;
 using System.Net.Mail;
 using System.Diagnostics;
 using System.Net;
 using System.Windows.Threading;
-using System.Runtime;
 
 namespace EmailSenderWPF
 {
     public partial class MainWindow : Window
     {
-        //private FileSystemWatcher watcher;
-        //List<FileSystemWatcher> watchers = new List<FileSystemWatcher>();
         private bool isMonitoring = false;
         private readonly string settingsFilePath = "settings.json"; // Путь к файлу настроек
         private Settings? settings;
@@ -310,7 +306,6 @@ namespace EmailSenderWPF
             {
                 Debug.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} - {message}");
                 // Если у вас есть TextBox для логов, можно обновить его здесь
-                // txtLog.AppendText($"{message}\n");
             });
         }
 
