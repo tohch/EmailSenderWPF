@@ -251,7 +251,6 @@ namespace EmailSenderWPF
             return result;
         }
 
-        //private async void Watcher_Created(object sender, FileSystemEventArgs e)
         private async void Watcher_Created(object? sender, EventArgs e)
         {
             string folderPath = txtFolderPath.Text.Trim();
