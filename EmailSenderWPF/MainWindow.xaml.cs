@@ -159,6 +159,9 @@ namespace EmailSenderWPF
                 if (timer != null)
                     timer.Interval = TimeSpan.FromSeconds(settings.ParamTimeSpan);
 
+                if (timerGet != null)
+                    timerGet.Interval = TimeSpan.FromSeconds(settings.ParamTimeGet);
+
                 Log("Настройки успешно сохранены.");
             }
             catch (Exception ex)
@@ -256,7 +259,7 @@ namespace EmailSenderWPF
             string folderPath = txtFolderPath.Text.Trim();
             if (string.IsNullOrEmpty(folderPath) || !Directory.Exists(folderPath))
             {
-                MessageBox.Show("Укажите существующую папку для мониторинга.", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
+                Log("Укажите существующую папку для мониторинга.");
                 return;
             }
 

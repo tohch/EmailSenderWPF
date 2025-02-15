@@ -20,7 +20,7 @@ public class Settings
     public string SenderEmail { get; set; } = string.Empty;
     public string TxtLetter { get; set; } = string.Empty;
     public int ParamTimeSpan { get; set; } = 10;
-    public int ParamTimeGet { get; set; } = 120;
+    public int ParamTimeGet { get; set; } = 600;
 
     // Метод для сохранения настроек в файл
     public void Save(string filePath)
