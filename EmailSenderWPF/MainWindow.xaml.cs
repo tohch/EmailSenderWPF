@@ -583,7 +583,8 @@ namespace EmailSenderWPF
                     await client.DisconnectAsync(true);
                     Log("Получение писем завершено.");
 
-                    timeFromGet = DateTime.UtcNow.AddMinutes(-1);
+                    //timeFromGet = DateTime.UtcNow.AddMinutes(-1);
+                    timeFromGet = DateTime.UtcNow;
                 }
             }
             catch (Exception ex)
